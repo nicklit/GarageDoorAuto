@@ -61,6 +61,38 @@ export ANDROID_HOME=/path/to/Android/Sdk   # or create local.properties with sdk
 ./gradlew testDebugUnitTest                # backend tests, run on the JVM
 ```
 
+## Installing and updating on a phone
+
+Each GitHub Release has a signed APK. To install it and get updates automatically:
+
+1. Install **Obtainium** (it's on F-Droid).
+2. In Obtainium, tap **Add App** and paste this repo's URL. For a private repo, first add a
+   GitHub personal access token in Obtainium's settings. A fine-grained token with read-only
+   *Contents* access to this one repo is enough.
+3. Install from Obtainium. It then checks the repo in the background and offers each new
+   release. If Obtainium did the first install, Android 12+ can let it update in the background.
+
+If an older copy was signed with a different key (a debug build, or the original v1 app),
+uninstall it first. Android won't update an app across signing keys.
+
+## Releases
+
+Push a version tag to publish a release:
+
+```sh
+git tag v2.1.0 && git push origin v2.1.0
+```
+
+The `Release` workflow then runs the tests, builds the APK signed with the release key, and
+attaches it to a GitHub Release. The version code comes from the tag: `vMAJOR.MINOR.PATCH` →
+`MAJOR*10000 + MINOR*100 + PATCH`, so keep minor and patch at 99 or below.
+
+The workflow needs four repository secrets: `GDA_KEYSTORE_BASE64` (the keystore, base64), plus
+`GDA_KEYSTORE_PASSWORD`, `GDA_KEY_ALIAS` and `GDA_KEY_PASSWORD`. If they're missing it builds
+nothing and leaves a warning. To build a signed APK locally, set `GDA_KEYSTORE` (the keystore
+path) and the same three variables, then run `./gradlew assembleRelease`. Keep the keystore backed
+up: if it's lost, installed copies can't be updated without uninstalling.
+
 ## Adding another door system
 
 Each backend lives in `app/src/main/java/com/garagedoor/auto/provider/`. That package uses no

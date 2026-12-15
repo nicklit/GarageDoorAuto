@@ -1,0 +1,82 @@
+# Push a tag like v2.1.0 to build a signed APK and attach it to a GitHub Release.
+# Obtainium on the phone watches the Releases and offers the update.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check signing key secrets
+        id: key
+        env:
+          KS: ${{ secrets.GDA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::warning::Signing key secrets are not set, so no APK was built. See README > Releases."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ok == 'true'
+
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Version from tag
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          IFS=. read -r major minor patch extra <<< "$v"
+          if ! [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ && -z "$extra" ]] \
+              || (( minor > 99 || patch > 99 )); then
+            echo "::error::Tag must look like v2.1.0 (minor and patch 0-99)"; exit 1
+          fi
+          echo "VERSION_NAME=$v" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$(( major * 10000 + minor * 100 + patch ))" >> "$GITHUB_ENV"
+
+      - name: Restore keystore
+        if: steps.key.outputs.ok == 'true'
+        env:
+          KS: ${{ secrets.GDA_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "GDA_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Test and build signed APK
+        if: steps.key.outputs.ok == 'true'
+        env:
+          GDA_KEYSTORE_PASSWORD: ${{ secrets.GDA_KEYSTORE_PASSWORD }}
+          GDA_KEY_ALIAS: ${{ secrets.GDA_KEY_ALIAS }}
+          GDA_KEY_PASSWORD: ${{ secrets.GDA_KEY_PASSWORD }}
+        run: >
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          -PappVersionName="$VERSION_NAME" -PappVersionCode="$VERSION_CODE"
+
+      - name: Publish release
+        if: steps.key.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="GarageDoorAuto-v$VERSION_NAME.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" --title "v$VERSION_NAME" --generate-notes
+          fi
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

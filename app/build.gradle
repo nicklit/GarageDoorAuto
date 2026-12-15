@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application'
 }
 
+// Release signing comes from environment variables so no key or password is ever in the repo:
+// GDA_KEYSTORE (path), GDA_KEYSTORE_PASSWORD, GDA_KEY_ALIAS, GDA_KEY_PASSWORD.
+def releaseKeystore = System.getenv('GDA_KEYSTORE')
+
 android {
     namespace 'com.garagedoor.auto'
     compileSdk 34
@@ -10,13 +14,26 @@ android {
         applicationId "com.garagedoor.auto"
         minSdk 29
         targetSdk 34
-        versionCode 2
-        versionName "2.0"
+        // Release builds pass these from the git tag (see .github/workflows/release.yml).
+        versionCode Integer.parseInt((project.findProperty('appVersionCode') ?: '20000').toString())
+        versionName((project.findProperty('appVersionName') ?: '2.0.0-dev').toString())
+    }
+
+    signingConfigs {
+        release {
+            if (releaseKeystore) {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('GDA_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('GDA_KEY_ALIAS')
+                keyPassword System.getenv('GDA_KEY_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            if (releaseKeystore) signingConfig signingConfigs.release
         }
     }
 
