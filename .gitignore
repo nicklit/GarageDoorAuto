@@ -1,0 +1,40 @@
+# Build output
+build/
+app/build/
+.gradle/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local machine config (SDK path, signing passwords)
+local.properties
+*.env
+.env
+.env.*
+secrets.properties
+keystore.properties
+signing.properties
+
+# Signing keys
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+google-services.json
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Decompiled vendor apps must never be committed
+decompiled/
+*.smali

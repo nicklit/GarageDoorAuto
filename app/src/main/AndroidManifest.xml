@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <application
+        android:label="Garage Door"
+        android:icon="@mipmap/ic_launcher"
+        android:supportsRtl="true">
+
+        <!-- Android Auto Car App Service (kept for future Play Store approval) -->
+        <service
+            android:name=".GarageDoorCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.car.app.minCarApiLevel"
+                android:value="6" />
+        </service>
+
+        <!-- Required metadata for Android Auto -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!-- Notification-based garage door control service -->
+        <service
+            android:name=".GarageDoorNotificationService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent garage door control notification" />
+        </service>
+
+        <!-- Receiver for notification button actions -->
+        <receiver
+            android:name=".GarageDoorActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.garagedoor.auto.ACTION_OPEN" />
+                <action android:name="com.garagedoor.auto.ACTION_CLOSE" />
+                <action android:name="com.garagedoor.auto.ACTION_REFRESH" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Start/stop notification service on Bluetooth connect/disconnect -->
+        <receiver
+            android:name=".BluetoothConnectionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Phone activity for configuration -->
+        <activity
+            android:name=".ConfigActivity"
+            android:exported="true"
+            android:label="Garage Door Setup">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+    </application>
+</manifest>
