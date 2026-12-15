@@ -36,6 +36,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle # fewer downloads per run, so Maven Central rate limits (HTTP 429) bite less
 
       - name: Version from tag
         if: steps.key.outputs.ok == 'true'
