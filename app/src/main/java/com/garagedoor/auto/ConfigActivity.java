@@ -2,8 +2,8 @@ package com.garagedoor.auto;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -23,6 +23,8 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.garagedoor.auto.bt.BtDevice;
+import com.garagedoor.auto.bt.CarPicker;
 import com.garagedoor.auto.provider.ConfigField;
 import com.garagedoor.auto.provider.Door;
 import com.garagedoor.auto.provider.DoorState;
@@ -31,7 +33,6 @@ import com.garagedoor.auto.provider.ProviderType;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Phone setup screen: pick a backend, enter its settings, pick a door and the car's Bluetooth. */
 public class ConfigActivity extends Activity {
@@ -41,6 +42,9 @@ public class ConfigActivity extends Activity {
     private static final int MUTED = Color.parseColor("#aaaaaa");
     private static final int OK = Color.parseColor("#52b788");
     private static final int ERROR = Color.parseColor("#e94560");
+    private static final int WARN = Color.parseColor("#f4a261");
+    private static final int REQ_FIND_CAR = 102;
+    private static final int REQ_PAIRED_LIST = 103;
 
     private GarageController controller;
     private Settings settings;
@@ -140,7 +144,9 @@ public class ConfigActivity extends Activity {
         btDeviceListLayout = new LinearLayout(this);
         btDeviceListLayout.setOrientation(LinearLayout.VERTICAL);
         layout.addView(btDeviceListLayout);
-        layout.addView(button("Show Paired Devices", ACCENT, v -> showPairedDevices()));
+        layout.addView(button("I'm In My Car Now (connected)", Color.parseColor("#2d6a4f"), v -> findCarNow()));
+        layout.addView(spacer(10));
+        layout.addView(button("Choose From Paired Devices", ACCENT, v -> showPairedDevices()));
         layout.addView(spacer(10));
         layout.addView(button("Use Any Bluetooth Device", Color.parseColor("#333333"), v -> {
             settings.saveBluetoothDevice("", "");
@@ -246,6 +252,108 @@ public class ConfigActivity extends Activity {
         }
         setStatus("Connected. Checking " + settings.getDoorName() + "…", OK);
         controller.run(GarageController.Command.REFRESH, this::onDoorUpdate);
+        maybePromptForCar();
+    }
+
+    // --- Choosing the car ------------------------------------------------------------------------
+
+    /** Once, after the first successful door lookup, offer to pick the car while sitting in it. */
+    private void maybePromptForCar() {
+        if (settings.isCarPromptShown() || !settings.getBluetoothDeviceAddress().isEmpty()) return;
+        settings.setCarPromptShown();
+        dialog()
+                .setTitle("Set up your car now?")
+                .setMessage("The door buttons appear when your phone connects to your car's Bluetooth.\n\n"
+                        + "If you're in the car and the phone is connected to it, the app can find it for you.")
+                .setPositiveButton("I'm in my car and connected", (d, w) -> findCarNow())
+                .setNegativeButton("Skip for now", null)
+                .show();
+    }
+
+    /** Picks the car from whatever is connected right now. */
+    private void findCarNow() {
+        if (!CarBluetooth.hasPermission(this)) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQ_FIND_CAR);
+            return;
+        }
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null) {
+            toast("This phone has no Bluetooth");
+            return;
+        }
+        if (!adapter.isEnabled()) {
+            showCarNotFound("Bluetooth is off. Turn it on, let the phone connect to your car, then try again.");
+            return;
+        }
+        toast("Looking for your car…");
+        CarBluetooth.connected(this, adapter, devices -> {
+            if (isFinishing() || isDestroyed()) return;
+            switch (CarPicker.outcome(devices)) {
+                case SINGLE:
+                    chooseCar(devices.get(0), true);
+                    break;
+                case CHOOSE:
+                    showConnectedChoice(devices);
+                    break;
+                default:
+                    showCarNotFound("No Bluetooth device is connected right now. Make sure the phone is "
+                            + "connected to the car (music or calls through the car speakers), then try again.");
+            }
+        });
+    }
+
+    private void showConnectedChoice(List<BtDevice> devices) {
+        String[] labels = new String[devices.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = devices.get(i).label();
+        dialog()
+                .setTitle("Which one is your car?")
+                .setItems(labels, (d, which) -> chooseCar(devices.get(which), false))
+                .setNegativeButton("Show all paired devices", (d, w) -> showPairedDevices())
+                .show();
+    }
+
+    private void showCarNotFound(String message) {
+        dialog()
+                .setTitle("Car not found")
+                .setMessage(message)
+                .setPositiveButton("Try again", (d, w) -> findCarNow())
+                .setNeutralButton("All paired devices", (d, w) -> showPairedDevices())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void chooseCar(BtDevice car, boolean confirm) {
+        settings.saveBluetoothDevice(car.address, car.name);
+        updateBtDeviceLabel();
+        btDeviceListLayout.removeAllViews();
+        if (!confirm) {
+            toast("Selected: " + car.name);
+            return;
+        }
+        dialog()
+                .setTitle("Car selected")
+                .setMessage("Selected: " + car.name + "\n\nThe door buttons will appear whenever your phone "
+                        + "connects to it.")
+                .setPositiveButton("OK", null)
+                .setNegativeButton("Change", (d, w) -> showPairedDevices())
+                .show();
+    }
+
+    private AlertDialog.Builder dialog() {
+        return new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (requestCode == REQ_FIND_CAR) {
+            if (granted) findCarNow();
+            else showCarNotFound("The app needs the Nearby devices (Bluetooth) permission to see which "
+                    + "device is connected. Allow it in Settings → Apps → Garage Door → Permissions.");
+        } else if (requestCode == REQ_PAIRED_LIST && granted) {
+            showPairedDevices();
+        }
     }
 
     private void toggleDoor() {
@@ -274,17 +382,20 @@ public class ConfigActivity extends Activity {
 
     private void updateBtDeviceLabel() {
         String address = settings.getBluetoothDeviceAddress();
-        btDeviceLabel.setText(address.isEmpty()
-                ? "Current: any Bluetooth device"
-                : "Current: " + settings.getBluetoothDeviceName() + " (" + address + ")");
+        if (address.isEmpty()) {
+            btDeviceLabel.setTextColor(WARN);
+            btDeviceLabel.setText("No car chosen: the buttons appear for any Bluetooth device, including "
+                    + "watches and earbuds. Sit in your car with the phone connected and tap "
+                    + "\"I'm In My Car Now\".");
+        } else {
+            btDeviceLabel.setTextColor(Color.parseColor("#4cc9f0"));
+            btDeviceLabel.setText("Current: " + settings.getBluetoothDeviceName() + " (" + address + ")");
+        }
     }
 
-    @SuppressWarnings("MissingPermission")
     private void showPairedDevices() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 101);
-            toast("Grant Bluetooth permission first");
+        if (!CarBluetooth.hasPermission(this)) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQ_PAIRED_LIST);
             return;
         }
         btDeviceListLayout.removeAllViews();
@@ -293,20 +404,19 @@ public class ConfigActivity extends Activity {
             toast("Bluetooth not available");
             return;
         }
-        Set<BluetoothDevice> paired = adapter.getBondedDevices();
+        List<BtDevice> paired = CarBluetooth.paired(adapter);
         if (paired.isEmpty()) {
             toast("No paired devices found");
             return;
         }
+        btDeviceListLayout.addView(text("Devices that look like car stereos are listed first.", 13, MUTED));
         String currentAddr = settings.getBluetoothDeviceAddress();
-        for (BluetoothDevice device : paired) {
-            String name = device.getName() != null ? device.getName() : "Unknown";
-            String address = device.getAddress();
-            Button b = button(name + "\n" + address,
-                    address.equals(currentAddr) ? Color.parseColor("#2d6a4f") : FIELD_BG, v -> {
-                        settings.saveBluetoothDevice(address, name);
+        for (BtDevice device : paired) {
+            Button b = button(device.label() + "\n" + device.address,
+                    device.address.equals(currentAddr) ? Color.parseColor("#2d6a4f") : FIELD_BG, v -> {
+                        settings.saveBluetoothDevice(device.address, device.name);
                         updateBtDeviceLabel();
-                        toast("Selected: " + name);
+                        toast("Selected: " + device.name);
                         showPairedDevices();
                     });
             btDeviceListLayout.addView(b);

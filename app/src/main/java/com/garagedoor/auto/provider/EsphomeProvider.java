@@ -4,8 +4,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -97,7 +97,12 @@ public final class EsphomeProvider implements GarageProvider {
         StringBuilder sb = new StringBuilder();
         for (String part : name.split("/", -1)) {
             if (sb.length() > 0) sb.append('/');
-            sb.append(URLEncoder.encode(part.trim(), StandardCharsets.UTF_8).replace("+", "%20"));
+            try {
+                // The (String, Charset) overload needs Android 13; this one works on every version.
+                sb.append(URLEncoder.encode(part.trim(), "UTF-8").replace("+", "%20"));
+            } catch (UnsupportedEncodingException e) {
+                throw new IllegalStateException(e); // UTF-8 is always supported
+            }
         }
         return sb.toString();
     }

@@ -8,6 +8,7 @@ import com.garagedoor.auto.provider.KeyValueStore;
 import com.garagedoor.auto.provider.ProviderType;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -22,6 +23,7 @@ public final class Settings implements KeyValueStore {
     private static final String K_DOOR_NAME = "door_name";
     private static final String K_BT_ADDRESS = "bt_device_address";
     private static final String K_BT_NAME = "bt_device_name";
+    private static final String K_CAR_PROMPT_SHOWN = "car_prompt_shown";
     static final String CACHE_PREFIX = "cache.";
 
     private final SharedPreferences prefs;
@@ -96,6 +98,15 @@ public final class Settings implements KeyValueStore {
         prefs.edit().putString(K_BT_ADDRESS, address).putString(K_BT_NAME, name).apply();
     }
 
+    /** True once the first-run "set up your car now?" prompt was shown (it is only shown once). */
+    public boolean isCarPromptShown() {
+        return prefs.getBoolean(K_CAR_PROMPT_SHOWN, false);
+    }
+
+    public void setCarPromptShown() {
+        prefs.edit().putBoolean(K_CAR_PROMPT_SHOWN, true).apply();
+    }
+
     /** Listen for any change, used to rebuild the provider when the setup changes. */
     public void registerListener(SharedPreferences.OnSharedPreferenceChangeListener l) {
         prefs.registerOnSharedPreferenceChangeListener(l);
@@ -113,6 +124,6 @@ public final class Settings implements KeyValueStore {
     }
 
     private static String fieldKey(ProviderType type, String key) {
-        return type.name().toLowerCase() + "." + key;
+        return type.name().toLowerCase(Locale.ROOT) + "." + key;
     }
 }
