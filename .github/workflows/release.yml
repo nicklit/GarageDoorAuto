@@ -1,10 +1,13 @@
 # Push a tag like v2.1.0 to build a signed APK and attach it to a GitHub Release.
 # Obtainium on the phone watches the Releases and offers the update.
+# Run it by hand (Actions > Release > Run workflow) for a signed test build that is kept as a
+# workflow artifact and not published.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -37,6 +40,11 @@ jobs:
       - name: Version from tag
         if: steps.key.outputs.ok == 'true'
         run: |
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "VERSION_NAME=0.0.0-test.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "VERSION_CODE=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
           v="${GITHUB_REF_NAME#v}"
           IFS=. read -r major minor patch extra <<< "$v"
           if ! [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ && -z "$extra" ]] \
@@ -64,8 +72,16 @@ jobs:
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
           -PappVersionName="$VERSION_NAME" -PappVersionCode="$VERSION_CODE"
 
+      - name: Keep test build
+        if: steps.key.outputs.ok == 'true' && github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GarageDoorAuto-test-build
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
+
       - name: Publish release
-        if: steps.key.outputs.ok == 'true'
+        if: steps.key.outputs.ok == 'true' && github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
