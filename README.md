@@ -15,6 +15,10 @@ There's no Play Store listing. Build the APK and sideload it.
 | **Home Assistant** | Your HA server's REST API | Fast (local) | HA URL, long-lived access token |
 | **Aladdin Connect** | Genie / Overhead Door cloud | Cloud speed | App email and password, plus the app client ID and secret (see below) |
 
+**Tested on real hardware:** Aladdin Connect, on a real door. ESPHome and Home Assistant have
+only been tested against simulated servers so far. If you try either one, please open an issue
+with your results, whether it worked or not.
+
 Home Assistant covers most other brands. If HA can show your door as a `cover` entity (ratgdo,
 Meross, Tailwind, Shelly, Konnected, myQ replacements, ...), this app can drive it.
 
