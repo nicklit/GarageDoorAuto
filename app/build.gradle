@@ -11,7 +11,9 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.garagedoor.auto"
+        // Distinct from the original v1 app (com.garagedoor.auto), so both can be installed and an
+        // old copy that can't be removed (e.g. in a managed work profile) doesn't block installs.
+        applicationId "io.github.nicklit.garagedoorauto"
         minSdk 29
         targetSdk 34
         // Release builds pass these from the git tag (see .github/workflows/release.yml).

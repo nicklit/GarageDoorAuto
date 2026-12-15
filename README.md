@@ -72,8 +72,10 @@ Each GitHub Release has a signed APK. To install it and get updates automaticall
 3. Install from Obtainium. It then checks the repo in the background and offers each new
    release. If Obtainium did the first install, Android 12+ can let it update in the background.
 
-If an older copy was signed with a different key (a debug build, or the original v1 app),
-uninstall it first. Android won't update an app across signing keys.
+The package ID is `io.github.nicklit.garagedoorauto`. If a build of the same ID is installed
+with a different signing key, such as a debug build, uninstall it first. Android won't update an
+app across signing keys, even when that copy is in another profile such as a work profile.
+The original v1 app used a different ID, `com.garagedoor.auto`, so it can stay installed.
 
 ## Releases
 
